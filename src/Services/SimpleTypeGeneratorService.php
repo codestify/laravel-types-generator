@@ -211,7 +211,7 @@ class SimpleTypeGeneratorService
         foreach ($attributes as $attributeData) {
             $attribute = $attributeData['attribute'];
             if (! empty($attribute->structure)) {
-                $fileName = $this->sanitizeFileName($attribute->name);
+                $fileName = $this->resolveFileBaseName($attribute);
                 $typeToFileMap[$attribute->name] = $fileName;
 
                 // Also map any related types defined in the attribute
@@ -252,11 +252,14 @@ class SimpleTypeGeneratorService
                 $relatedTypes[] = $this->typeScriptGenerator->generateInterface($typeName, $parsedTypeStructure);
             }
 
-            // Combine all content
-            $content = $this->typeScriptGenerator->generateFileContent(array_merge([$interface], $relatedTypes));
+            $contentBlocks = array_merge([$interface], $relatedTypes);
+            if (! empty($attribute->append)) {
+                $contentBlocks[] = implode("\n", $attribute->append);
+            }
+            $content = $this->typeScriptGenerator->generateFileContent($contentBlocks);
 
             // Analyze content for cross-references and generate imports
-            $currentFileName = $this->sanitizeFileName($attribute->name);
+            $currentFileName = $this->resolveFileBaseName($attribute);
             $imports = $this->generateImportsForContent($content, $typeToFileMap, $currentFileName);
 
             // Add imports and header comment
@@ -277,11 +280,12 @@ class SimpleTypeGeneratorService
 
             // All files go to the same directory (no type-based separation)
             $fileExtension = config('types-generator.files.extension', 'ts');
-            $fileName = $this->sanitizeFileName($attribute->name).'.'.$fileExtension;
+            $fileName = $currentFileName.'.'.$fileExtension;
             $fullPath = $outputPath.$fileName;
 
             $results[] = [
                 'name' => $attribute->name,
+                'file_name' => $currentFileName,
                 'path' => $fullPath,
                 'content' => $finalContent,
                 'file_type' => $attributeData['file_type'],
@@ -303,12 +307,14 @@ class SimpleTypeGeneratorService
     private function generateImportsForContent(string $content, array $typeToFileMap, string $currentFileName): array
     {
         $imports = [];
-        $primitiveTypes = config('types-generator.primitive_types', ['string', 'number', 'boolean', 'any', 'unknown', 'void']);
+        $primitiveTypes = array_map('strtolower', config('types-generator.primitive_types', ['string', 'number', 'boolean', 'any', 'unknown', 'void']));
+        $declaredTypes = [];
 
-        // Extract all type references from the content
-        preg_match_all('/:\s*([A-Z][a-zA-Z0-9]*(?:\[\])?(?:\s*\|\s*null)?)/', $content, $matches);
+        if (preg_match_all('/export\s+(?:interface|type)\s+(\w+)/m', $content, $declaredMatches)) {
+            $declaredTypes = array_unique($declaredMatches[1]);
+        }
 
-        if (empty($matches[1])) {
+        if (! preg_match_all('/\b([A-Z][A-Za-z0-9_]*)\b/', $content, $matches)) {
             return $imports;
         }
 
@@ -316,15 +322,16 @@ class SimpleTypeGeneratorService
         $neededImports = [];
 
         foreach ($referencedTypes as $typeRef) {
-            // Clean up the type reference (remove array notation, null union, etc.)
-            $cleanType = preg_replace('/(\[\]|\s*\|\s*null)/', '', trim($typeRef));
+            $cleanType = trim($typeRef);
 
-            // Skip primitive types
-            if (in_array(strtolower($cleanType), array_map('strtolower', $primitiveTypes))) {
+            if (in_array(strtolower($cleanType), $primitiveTypes, true)) {
                 continue;
             }
 
-            // Check if this type is defined in another file
+            if (in_array($cleanType, $declaredTypes, true)) {
+                continue;
+            }
+
             if (isset($typeToFileMap[$cleanType]) && $typeToFileMap[$cleanType] !== $currentFileName) {
                 $sourceFile = $typeToFileMap[$cleanType];
                 if (! isset($neededImports[$sourceFile])) {
@@ -338,10 +345,17 @@ class SimpleTypeGeneratorService
         foreach ($neededImports as $sourceFile => $types) {
             $uniqueTypes = array_unique($types);
             $typesList = implode(', ', $uniqueTypes);
-            $imports[] = "import type { {$typesList} } from './{$sourceFile}';";
+            $imports[] = "import type { {$typesList} } from './{$sourceFile}'".$this->statementEnd();
         }
 
         return $imports;
+    }
+
+    private function resolveFileBaseName(object $attribute): string
+    {
+        $fileName = $attribute->fileName ?? $attribute->name;
+
+        return $this->sanitizeFileName($fileName);
     }
 
     private function sanitizeFileName(string $name): string
@@ -416,7 +430,7 @@ class SimpleTypeGeneratorService
 
         foreach ($results as $result) {
             $content = $result['content'];
-            $currentFileName = $this->sanitizeFileName($result['name']);
+            $currentFileName = $result['file_name'] ?? $this->sanitizeFileName($result['name']);
 
             $optimizedContent = $this->generateCleanContent($content, $commonTypes, $typeRegistry, $currentFileName);
 
@@ -434,7 +448,7 @@ class SimpleTypeGeneratorService
         $registry = [];
 
         foreach ($results as $result) {
-            $fileName = $this->sanitizeFileName($result['name']);
+            $fileName = $result['file_name'] ?? $this->sanitizeFileName($result['name']);
             $content = $result['content'];
 
             // Extract all interface/type names from this file
@@ -483,7 +497,7 @@ class SimpleTypeGeneratorService
         foreach ($neededImports as $sourceFile => $types) {
             $uniqueTypes = array_unique($types);
             $importTypes = implode(', ', $uniqueTypes);
-            $lines[] = "import type { {$importTypes} } from './{$sourceFile}';";
+            $lines[] = "import type { {$importTypes} } from './{$sourceFile}'".$this->statementEnd();
         }
 
         if (! empty($neededImports)) {
@@ -563,5 +577,10 @@ class SimpleTypeGeneratorService
         }
 
         return $interfaces;
+    }
+
+    private function statementEnd(): string
+    {
+        return config('types-generator.generation.use_semicolons', true) ? ';' : '';
     }
 }

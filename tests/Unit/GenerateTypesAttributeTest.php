@@ -7,8 +7,10 @@ describe('GenerateTypes Attribute', function () {
         $attribute = new GenerateTypes(name: 'TestType');
 
         expect($attribute->name)->toBe('TestType')
+            ->and($attribute->fileName)->toBeNull()
             ->and($attribute->structure)->toBe([])
             ->and($attribute->types)->toBe([])
+            ->and($attribute->append)->toBe([])
             ->and($attribute->group)->toBeNull()
             ->and($attribute->fileType)->toBeNull()
             ->and($attribute->export)->toBeTrue();
@@ -21,12 +23,16 @@ describe('GenerateTypes Attribute', function () {
             types: ['User' => ['id' => 'string']],
             group: 'events',
             fileType: 'resource',
-            export: false
+            export: false,
+            fileName: 'complex-type',
+            append: ['export type Complex = ApiItemResponse<ComplexType>']
         );
 
         expect($attribute->name)->toBe('ComplexType')
+            ->and($attribute->fileName)->toBe('complex-type')
             ->and($attribute->structure)->toBe(['id' => 'string', 'name' => 'string'])
             ->and($attribute->types)->toBe(['User' => ['id' => 'string']])
+            ->and($attribute->append)->toBe(['export type Complex = ApiItemResponse<ComplexType>'])
             ->and($attribute->group)->toBe('events')
             ->and($attribute->fileType)->toBe('resource')
             ->and($attribute->export)->toBeFalse();

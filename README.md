@@ -276,8 +276,56 @@ return [
         'naming_pattern' => 'kebab-case',
         'add_header_comment' => true,
     ],
+
+    'generation' => [
+        'use_semicolons' => true,
+    ],
 ];
 ```
+
+## File Templating Customization
+
+### Disable semicolons in generated TypeScript
+
+```php
+// config/types-generator.php
+'generation' => [
+    'use_semicolons' => false,
+],
+```
+
+When disabled, generated lines are emitted without trailing `;`.
+
+### Use a custom file name while keeping interface/type names
+
+```php
+#[GenerateTypes(
+    name: 'UserItem',
+    fileName: 'user',
+    structure: [
+        'uuid' => 'string',
+    ],
+)]
+```
+
+This generates `user.ts` with `export interface UserItem`.
+
+### Append custom TypeScript aliases or helpers to a generated file
+
+```php
+#[GenerateTypes(
+    name: 'UserItem',
+    structure: [
+        'uuid' => 'string',
+    ],
+    append: [
+        'export type User = ApiItemResponse<UserItem>',
+        'export type Users = ApiCollectionResponse<UserItem>',
+    ],
+)]
+```
+
+Appended lines are added at the end of the generated file.
 
 ## Practical Tips
 

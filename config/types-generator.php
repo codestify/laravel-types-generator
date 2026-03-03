@@ -185,6 +185,9 @@ return [
 
         // Use strict TypeScript types (avoid 'any' where possible)
         'strict_types' => true,
+
+        // Use semicolons at the end of lines in generated TypeScript code
+        'use_semicolons' => true,
     ],
 
     /*

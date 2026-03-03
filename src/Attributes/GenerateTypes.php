@@ -14,5 +14,7 @@ class GenerateTypes
         public readonly ?string $group = null,
         public readonly ?string $fileType = null,
         public readonly bool $export = true,
+        public readonly ?string $fileName = null,
+        public readonly array $append = [],
     ) {}
 }

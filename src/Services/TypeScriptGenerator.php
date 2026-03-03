@@ -14,12 +14,15 @@ class TypeScriptGenerator
 
     private bool $strictTypes;
 
+    private bool $useSemicolons;
+
     public function __construct()
     {
         $this->exportInterfaces = config('types-generator.generation.export_interfaces', true);
         $this->includeComments = config('types-generator.generation.include_comments', true);
         $this->includeReadonly = config('types-generator.generation.include_readonly', false);
         $this->strictTypes = config('types-generator.generation.strict_types', true);
+        $this->useSemicolons = config('types-generator.generation.use_semicolons', true);
     }
 
     public function setCommonTypes(array $commonTypes): void
@@ -56,7 +59,7 @@ class TypeScriptGenerator
     public function generateType(string $name, array $structure, array $unionTypes = []): string
     {
         if (! empty($unionTypes)) {
-            return "export type {$name} = ".implode(' | ', $unionTypes).';';
+            return "export type {$name} = ".implode(' | ', $unionTypes).$this->statementEnd();
         }
 
         $properties = [];
@@ -65,7 +68,7 @@ class TypeScriptGenerator
             $properties[] = '  '.$this->generateProperty($key, $definition);
         }
 
-        return "export type {$name} = {\n".implode("\n", $properties)."\n};";
+        return "export type {$name} = {\n".implode("\n", $properties)."\n}".$this->statementEnd();
     }
 
     private function generateProperty(string $key, array $definition): string
@@ -75,7 +78,7 @@ class TypeScriptGenerator
         $type = $this->generateTypeString($definition);
         $comment = $this->includeComments ? $this->generatePropertyComment($definition) : '';
 
-        return "{$readonly}{$key}{$optional}: {$type};{$comment}";
+        return "{$readonly}{$key}{$optional}: {$type}{$this->statementEnd()}{$comment}";
     }
 
     private function generateTypeString(array $definition): string
@@ -186,6 +189,11 @@ class TypeScriptGenerator
 
         $types = implode(', ', $typeNames);
 
-        return "import type { {$types} } from './{$fileName}';";
+        return "import type { {$types} } from './{$fileName}'".$this->statementEnd();
+    }
+
+    private function statementEnd(): string
+    {
+        return $this->useSemicolons ? ';' : '';
     }
 }

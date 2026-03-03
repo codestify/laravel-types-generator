@@ -102,4 +102,32 @@ describe('TypeScriptGenerator Config Integration', function () {
 
         expect($result)->toContain('data: any;');
     });
+
+    it('respects use_semicolons config when disabled', function () {
+        config(['types-generator.generation.use_semicolons' => false]);
+
+        $generator = new TypeScriptGenerator;
+        $structure = [
+            'id' => [
+                'type' => 'string',
+                'isArray' => false,
+                'optional' => false,
+                'nullable' => false,
+            ],
+        ];
+
+        $result = $generator->generateInterface('Entity', $structure);
+
+        expect($result)->toContain('id: string')
+            ->and($result)->not()->toContain('id: string;');
+    });
+
+    it('respects use_semicolons config for import statements', function () {
+        config(['types-generator.generation.use_semicolons' => false]);
+
+        $generator = new TypeScriptGenerator;
+        $result = $generator->generateImportStatement('common', ['BaseEntity']);
+
+        expect($result)->toBe("import type { BaseEntity } from './common'");
+    });
 });

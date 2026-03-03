@@ -1,5 +1,6 @@
 <?php
 
+use Codemystify\TypesGenerator\Attributes\GenerateTypes;
 use Codemystify\TypesGenerator\Services\SimpleTypeGeneratorService;
 
 describe('SimpleTypeGeneratorService Config Integration', function () {
@@ -60,5 +61,41 @@ describe('SimpleTypeGeneratorService Config Integration', function () {
         ]);
 
         expect($result)->toBeArray();
+    });
+
+    it('uses fileName override for generated file base name', function () {
+        $attribute = new GenerateTypes(
+            name: 'UserItem',
+            fileName: 'user'
+        );
+
+        $method = new ReflectionMethod($this->service, 'resolveFileBaseName');
+        $method->setAccessible(true);
+        $result = $method->invoke($this->service, $attribute);
+
+        expect($result)->toBe('user');
+    });
+
+    it('detects imports from appended type aliases', function () {
+        config(['types-generator.generation.use_semicolons' => false]);
+
+        $content = implode("\n", [
+            'export interface UserItem {',
+            '  uuid: string',
+            '}',
+            '',
+            'export type User = ApiItemResponse<UserItem>',
+        ]);
+
+        $typeToFileMap = [
+            'ApiItemResponse' => 'common',
+            'UserItem' => 'user',
+        ];
+
+        $method = new ReflectionMethod($this->service, 'generateImportsForContent');
+        $method->setAccessible(true);
+        $imports = $method->invoke($this->service, $content, $typeToFileMap, 'user');
+
+        expect($imports)->toBe(["import type { ApiItemResponse } from './common'"]);
     });
 });
