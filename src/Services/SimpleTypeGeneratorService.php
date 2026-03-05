@@ -17,6 +17,7 @@ class SimpleTypeGeneratorService
     public function generateTypes(array $options = []): array
     {
         $group = $options['group'] ?? null;
+        $outputPath = $this->resolveOutputPath($options['output_path'] ?? null);
         $extractCommon = $options['extract_common'] ?? config('types-generator.aggregation.extract_common_types', true);
         $dryRun = $options['dry_run'] ?? false;
 
@@ -27,16 +28,16 @@ class SimpleTypeGeneratorService
         $typeRegistry = $this->buildTypeRegistry($attributes);
 
         // 3. Generate TypeScript files
-        $results = $this->generateTypeScriptFiles($attributes, $typeRegistry, $dryRun);
+        $results = $this->generateTypeScriptFiles($attributes, $typeRegistry, $dryRun, $outputPath);
 
         // 4. Generate index file if enabled (independent of common types)
         if (config('types-generator.generation.generate_index', true) && ! $dryRun && ! empty($results)) {
-            $this->generateIndexFile($results);
+            $this->generateIndexFile($results, $outputPath);
         }
 
         // 5. Run intelligent aggregator if enabled
         if ($extractCommon && ! $dryRun && ! empty($results)) {
-            $this->extractCommonTypes($results, $extractCommon);
+            $this->extractCommonTypes($results, $extractCommon, $outputPath);
         }
 
         return $results;
@@ -200,11 +201,9 @@ class SimpleTypeGeneratorService
         return $registry;
     }
 
-    private function generateTypeScriptFiles(array $attributes, array $typeRegistry, bool $dryRun): array
+    private function generateTypeScriptFiles(array $attributes, array $typeRegistry, bool $dryRun, string $outputPath): array
     {
         $results = [];
-        $basePath = $this->getBasePath();
-        $outputPath = $basePath.'/'.$this->fileTypeDetector->getOutputPath().'/';
 
         // Build a registry of all type names and their file names for cross-references
         $typeToFileMap = [];
@@ -358,6 +357,26 @@ class SimpleTypeGeneratorService
         return $this->sanitizeFileName($fileName);
     }
 
+    private function resolveOutputPath(?string $outputPath): string
+    {
+        if ($outputPath === null || trim($outputPath) === '') {
+            return $this->getBasePath().'/'.$this->fileTypeDetector->getOutputPath().'/';
+        }
+
+        $normalizedPath = rtrim($outputPath, '/');
+
+        if ($this->isAbsolutePath($normalizedPath)) {
+            return $normalizedPath.'/';
+        }
+
+        return $this->getBasePath().'/'.ltrim($normalizedPath, '/').'/';
+    }
+
+    private function isAbsolutePath(string $path): bool
+    {
+        return str_starts_with($path, '/') || (PHP_OS_FAMILY === 'Windows' && preg_match('/^[A-Z]:\\\\/', $path) === 1);
+    }
+
     private function sanitizeFileName(string $name): string
     {
         $namingPattern = config('types-generator.files.naming_pattern', 'kebab-case');
@@ -374,14 +393,13 @@ class SimpleTypeGeneratorService
         };
     }
 
-    private function generateIndexFile(array $results): void
+    private function generateIndexFile(array $results, string $outputPath): void
     {
         $aggregator = app(IntelligentTypeAggregator::class);
         $indexContent = $aggregator->generateIndexFile($results);
 
         $fileExtension = config('types-generator.files.extension', 'ts');
         $indexFileName = config('types-generator.aggregation.index_file_name', 'index').'.'.$fileExtension;
-        $outputPath = $this->getBasePath().'/'.$this->fileTypeDetector->getOutputPath().'/';
         $indexFilePath = $outputPath.$indexFileName;
 
         if (! is_dir($outputPath)) {
@@ -391,7 +409,7 @@ class SimpleTypeGeneratorService
         file_put_contents($indexFilePath, $indexContent);
     }
 
-    private function extractCommonTypes(array $results, bool $extractCommon): void
+    private function extractCommonTypes(array $results, bool $extractCommon, string $outputPath): void
     {
         if (empty($results) || ! $extractCommon) {
             return;
@@ -405,7 +423,6 @@ class SimpleTypeGeneratorService
             $commonTypesContent = $aggregator->generateCommonTypesFile();
             $fileExtension = config('types-generator.files.extension', 'ts');
             $commonFileName = config('types-generator.aggregation.commons_file_name', 'common').'.'.$fileExtension;
-            $outputPath = $this->getBasePath().'/'.$this->fileTypeDetector->getOutputPath().'/';
             $commonFilePath = $outputPath.$commonFileName;
 
             if (! is_dir($outputPath)) {

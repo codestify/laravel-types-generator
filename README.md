@@ -196,6 +196,13 @@ export interface Author {
 php artisan types:generate
 ```
 
+### Generate Types to a Custom Directory
+```bash
+php artisan types:generate --output-path=/absolute/path/to/shared-types
+```
+
+You can use an absolute path to export generated types outside the Laravel project directory, or a relative path to export within the project root.
+
 ### Preview Without Writing Files
 ```bash
 php artisan types:generate --dry-run

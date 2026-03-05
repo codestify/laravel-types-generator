@@ -98,4 +98,20 @@ describe('SimpleTypeGeneratorService Config Integration', function () {
 
         expect($imports)->toBe(["import type { ApiItemResponse } from './common'"]);
     });
+
+    it('resolves custom absolute output path', function () {
+        $method = new ReflectionMethod($this->service, 'resolveOutputPath');
+        $method->setAccessible(true);
+        $result = $method->invoke($this->service, '/tmp/external-types');
+
+        expect($result)->toBe('/tmp/external-types/');
+    });
+
+    it('resolves custom relative output path from base path', function () {
+        $method = new ReflectionMethod($this->service, 'resolveOutputPath');
+        $method->setAccessible(true);
+        $result = $method->invoke($this->service, 'custom/types');
+
+        expect($result)->toEndWith('/custom/types/');
+    });
 });

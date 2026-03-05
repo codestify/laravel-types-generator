@@ -17,4 +17,11 @@ describe('GenerateTypesCommand', function () {
 
         expect($command->getName())->toBe('types:generate');
     });
+
+    it('supports output-path option', function () {
+        $service = app(SimpleTypeGeneratorService::class);
+        $command = new GenerateTypesCommand($service);
+
+        expect($command->getDefinition()->hasOption('output-path'))->toBeTrue();
+    });
 });

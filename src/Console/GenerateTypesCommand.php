@@ -9,6 +9,7 @@ class GenerateTypesCommand extends Command
 {
     protected $signature = 'types:generate 
                            {--group= : Generate specific group only}
+                           {--output-path= : Custom output path for generated files}
                            {--no-common : Disable intelligent common types extraction}
                            {--dry-run : Show what would be generated}
                            {--stats : Show detailed analysis statistics}';
@@ -25,6 +26,7 @@ class GenerateTypesCommand extends Command
     {
         $options = [
             'group' => $this->option('group'),
+            'output_path' => $this->option('output-path'),
             'extract_common' => $this->option('no-common') ? false : config('types-generator.aggregation.extract_common_types', true),
             'dry_run' => $this->option('dry-run'),
         ];
@@ -57,7 +59,7 @@ class GenerateTypesCommand extends Command
             }
 
             $this->info("\n🎉 Type generation completed successfully!");
-            $outputPath = config('types-generator.output.base_path');
+            $outputPath = $options['output_path'] ?: config('types-generator.output.base_path');
             $this->info("📁 All types available in: {$outputPath}/");
 
             return Command::SUCCESS;
