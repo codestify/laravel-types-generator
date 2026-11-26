@@ -31,12 +31,10 @@ class SimpleTypeGeneratorService
 
         $results = $this->generateTypeScriptFiles($emitted, $attributes, $typeRegistry, $dryRun);
 
-        // 4. Generate index file if enabled (independent of common types)
         if (config('types-generator.generation.generate_index', true) && ! $dryRun && ! empty($results)) {
             $this->generateIndexFile($results);
         }
 
-        // 5. Run intelligent aggregator if enabled
         if ($extractCommon && ! $dryRun && ! empty($results)) {
             $this->extractCommonTypes($results, $extractCommon);
         }
