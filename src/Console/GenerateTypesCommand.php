@@ -4,6 +4,7 @@ namespace Codemystify\TypesGenerator\Console;
 
 use Codemystify\TypesGenerator\Services\SimpleTypeGeneratorService;
 use Illuminate\Console\Command;
+use Symfony\Component\Process\Process;
 
 class GenerateTypesCommand extends Command
 {
@@ -39,6 +40,7 @@ class GenerateTypesCommand extends Command
                 $this->displayDryRunResults($results);
             } else {
                 $this->displayResults($results);
+                $this->formatWrittenFiles($results);
 
                 if ($options['extract_common']) {
                     $this->info("\n🧠 Intelligent analysis completed:");
@@ -56,6 +58,8 @@ class GenerateTypesCommand extends Command
                 }
             }
 
+            $this->displaySkippedKeys();
+
             $this->info("\n🎉 Type generation completed successfully!");
             $outputPath = config('types-generator.output.base_path');
             $this->info("📁 All types available in: {$outputPath}/");
@@ -70,6 +74,38 @@ class GenerateTypesCommand extends Command
 
             return Command::FAILURE;
         }
+    }
+
+    private function displaySkippedKeys(): void
+    {
+        foreach ($this->typeGeneratorService->getSkippedKeys() as $skipped) {
+            $this->warn("⚠ {$skipped['class']} — key '{$skipped['key']}' skipped in {$skipped['name']}: {$skipped['reason']}");
+        }
+    }
+
+    /**
+     * @param  array<int, array{path: string}>  $results
+     */
+    private function formatWrittenFiles(array $results): void
+    {
+        $formatter = config('types-generator.files.formatter');
+
+        if (empty($results) || ! is_string($formatter) || trim($formatter) === '') {
+            return;
+        }
+
+        $paths = implode(' ', array_map(fn (array $result): string => escapeshellarg($result['path']), $results));
+        $process = Process::fromShellCommandline("{$formatter} {$paths}", function_exists('base_path') ? base_path() : getcwd());
+        $process->setTimeout(120);
+        $process->run();
+
+        if (! $process->isSuccessful()) {
+            $this->warn('⚠ Formatter failed, files left as generated: '.trim($process->getErrorOutput() ?: $process->getOutput()));
+
+            return;
+        }
+
+        $this->info('✓ Formatted '.count($results).' files with: '.$formatter);
     }
 
     private function displayResults(array $results): void

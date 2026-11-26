@@ -156,3 +156,32 @@ describe('StructureParser', function () {
         expect($result)->toBe([]);
     });
 });
+
+describe('StructureParser skipped keys', function () {
+    beforeEach(function () {
+        $this->parser = new StructureParser;
+    });
+
+    it('reports an inline nested shape as skipped and drops the key', function () {
+        $result = $this->parser->parse(['id' => 'string', 'category' => ['slug' => 'string']], []);
+
+        expect($result)->toHaveKey('id')
+            ->and($result)->not->toHaveKey('category')
+            ->and($this->parser->pullSkippedKeys())->toBe([
+                ['key' => 'category', 'reason' => 'give nested shapes a named type in types:'],
+            ]);
+    });
+
+    it('clears the skipped list once pulled', function () {
+        $this->parser->parse(['category' => ['slug' => 'string']], []);
+        $this->parser->pullSkippedKeys();
+
+        expect($this->parser->pullSkippedKeys())->toBe([]);
+    });
+
+    it('reports nothing for a valid structure', function () {
+        $this->parser->parse(['id' => 'string', 'tags' => 'string[]'], []);
+
+        expect($this->parser->pullSkippedKeys())->toBe([]);
+    });
+});

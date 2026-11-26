@@ -8,6 +8,9 @@ use ReflectionClass;
 
 class SimpleTypeGeneratorService
 {
+    /** @var array<int, array{class: string, name: string, key: string, reason: string}> */
+    private array $skippedKeys = [];
+
     public function __construct(
         private StructureParser $structureParser,
         private TypeScriptGenerator $typeScriptGenerator,
@@ -20,14 +23,13 @@ class SimpleTypeGeneratorService
         $extractCommon = $options['extract_common'] ?? config('types-generator.aggregation.extract_common_types', true);
         $dryRun = $options['dry_run'] ?? false;
 
-        // 1. Discover all #[GenerateTypes] attributes
-        $attributes = $this->discoverAttributes($group);
+        $this->skippedKeys = [];
 
-        // 2. Build type registry from all discovered types with collision detection
+        $attributes = $this->discoverAttributes();
         $typeRegistry = $this->buildTypeRegistry($attributes);
+        $emitted = $group ? array_values(array_filter($attributes, fn (array $data): bool => $data['attribute']->group === $group)) : $attributes;
 
-        // 3. Generate TypeScript files
-        $results = $this->generateTypeScriptFiles($attributes, $typeRegistry, $dryRun);
+        $results = $this->generateTypeScriptFiles($emitted, $attributes, $typeRegistry, $dryRun);
 
         // 4. Generate index file if enabled (independent of common types)
         if (config('types-generator.generation.generate_index', true) && ! $dryRun && ! empty($results)) {
@@ -42,7 +44,15 @@ class SimpleTypeGeneratorService
         return $results;
     }
 
-    private function discoverAttributes(?string $group = null): array
+    /**
+     * @return array<int, array{class: string, name: string, key: string, reason: string}>
+     */
+    public function getSkippedKeys(): array
+    {
+        return $this->skippedKeys;
+    }
+
+    private function discoverAttributes(): array
     {
         $attributes = [];
         $sourcePaths = config('types-generator.sources', []);
@@ -60,7 +70,7 @@ class SimpleTypeGeneratorService
                     continue;
                 }
 
-                $attributes = array_merge($attributes, $this->extractAttributesFromFile($file->getPathname(), $group));
+                $attributes = array_merge($attributes, $this->extractAttributesFromFile($file->getPathname()));
             }
         }
 
@@ -99,7 +109,7 @@ class SimpleTypeGeneratorService
         return getcwd();
     }
 
-    private function extractAttributesFromFile(string $filePath, ?string $group): array
+    private function extractAttributesFromFile(string $filePath): array
     {
         $attributes = [];
 
@@ -126,24 +136,20 @@ class SimpleTypeGeneratorService
         }
 
         // Extract class-level attributes
-        $attributes = array_merge($attributes, $this->extractClassAttributes($reflection, $filePath, $group));
+        $attributes = array_merge($attributes, $this->extractClassAttributes($reflection, $filePath));
 
         // Extract method-level attributes
-        $attributes = array_merge($attributes, $this->extractMethodAttributes($reflection, $filePath, $group));
+        $attributes = array_merge($attributes, $this->extractMethodAttributes($reflection, $filePath));
 
         return $attributes;
     }
 
-    private function extractClassAttributes(ReflectionClass $reflection, string $filePath, ?string $group): array
+    private function extractClassAttributes(ReflectionClass $reflection, string $filePath): array
     {
         $attributes = [];
 
         foreach ($reflection->getAttributes(GenerateTypes::class) as $attribute) {
             $instance = $attribute->newInstance();
-
-            if ($group && $instance->group !== $group) {
-                continue;
-            }
 
             $fileType = $instance->fileType ?? $this->fileTypeDetector->detectFileType($filePath, $reflection->getName());
 
@@ -160,17 +166,13 @@ class SimpleTypeGeneratorService
         return $attributes;
     }
 
-    private function extractMethodAttributes(ReflectionClass $reflection, string $filePath, ?string $group): array
+    private function extractMethodAttributes(ReflectionClass $reflection, string $filePath): array
     {
         $attributes = [];
 
         foreach ($reflection->getMethods() as $method) {
             foreach ($method->getAttributes(GenerateTypes::class) as $attribute) {
                 $instance = $attribute->newInstance();
-
-                if ($group && $instance->group !== $group) {
-                    continue;
-                }
 
                 $fileType = $instance->fileType ?? $this->fileTypeDetector->detectFileType($filePath, $reflection->getName());
 
@@ -239,7 +241,7 @@ class SimpleTypeGeneratorService
         return $simpleRegistry;
     }
 
-    private function generateTypeScriptFiles(array $attributes, array $typeRegistry, bool $dryRun): array
+    private function generateTypeScriptFiles(array $attributes, array $allAttributes, array $typeRegistry, bool $dryRun): array
     {
         $results = [];
         $basePath = $this->getBasePath();
@@ -249,7 +251,7 @@ class SimpleTypeGeneratorService
         $typeToFileMap = [];
         $localTypesPerFile = [];
 
-        foreach ($attributes as $attributeData) {
+        foreach ($allAttributes as $attributeData) {
             $attribute = $attributeData['attribute'];
             if (! empty($attribute->structure)) {
                 $fileName = $this->sanitizeFileName($attribute->name);
@@ -284,6 +286,7 @@ class SimpleTypeGeneratorService
 
             // Parse the structure
             $parsedStructure = $this->structureParser->parse($attribute->structure, $typeRegistry);
+            $this->recordSkippedKeys($attributeData['class'], $attribute->name);
 
             // Generate TypeScript interface
             $interface = $this->typeScriptGenerator->generateInterface($attribute->name, $parsedStructure);
@@ -292,6 +295,7 @@ class SimpleTypeGeneratorService
             $relatedTypes = [];
             foreach ($attribute->types as $typeName => $typeStructure) {
                 $parsedTypeStructure = $this->structureParser->parse($typeStructure, $typeRegistry);
+                $this->recordSkippedKeys($attributeData['class'], $typeName);
                 $relatedTypes[] = $this->typeScriptGenerator->generateInterface($typeName, $parsedTypeStructure);
             }
 
@@ -341,6 +345,13 @@ class SimpleTypeGeneratorService
         }
 
         return $results;
+    }
+
+    private function recordSkippedKeys(string $class, string $typeName): void
+    {
+        foreach ($this->structureParser->pullSkippedKeys() as $skipped) {
+            $this->skippedKeys[] = ['class' => $class, 'name' => $typeName] + $skipped;
+        }
     }
 
     private function generateImportsForContent(string $content, array $typeToFileMap, string $currentFileName, array $localTypes = []): array

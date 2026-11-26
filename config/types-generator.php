@@ -208,6 +208,9 @@ return [
 
         // Add header comment to generated files
         'add_header_comment' => true,
+
+        // Shell command run on the written files (paths are appended), e.g. 'npx prettier --write'. null skips it.
+        'formatter' => null,
     ],
 
     /*

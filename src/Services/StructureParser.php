@@ -6,6 +6,9 @@ class StructureParser
 {
     private array $primitiveTypes;
 
+    /** @var array<int, array{key: string, reason: string}> */
+    private array $skippedKeys = [];
+
     public function __construct()
     {
         $this->primitiveTypes = config('types-generator.primitive_types', [
@@ -23,20 +26,34 @@ class StructureParser
 
         foreach ($structure as $key => $definition) {
             if (! is_string($key) || trim($key) === '') {
-                continue; // Skip invalid keys
+                $this->skippedKeys[] = ['key' => (string) $key, 'reason' => 'the key is not a non-empty string'];
+
+                continue;
             }
 
             try {
                 $parsed[$key] = $this->parseTypeDefinition($definition, $typeRegistry);
             } catch (\InvalidArgumentException $e) {
-                // Log warning and skip invalid definitions
-                error_log("Invalid type definition for key '{$key}': ".$e->getMessage());
+                $this->skippedKeys[] = ['key' => $key, 'reason' => $e->getMessage()];
 
                 continue;
             }
         }
 
         return $parsed;
+    }
+
+    /**
+     * Returns the keys skipped since the last call and clears the list.
+     *
+     * @return array<int, array{key: string, reason: string}>
+     */
+    public function pullSkippedKeys(): array
+    {
+        $skipped = $this->skippedKeys;
+        $this->skippedKeys = [];
+
+        return $skipped;
     }
 
     private function parseTypeDefinition(mixed $definition, array $typeRegistry): array
@@ -78,6 +95,10 @@ class StructureParser
                 'optional' => false,
                 'nullable' => false,
             ];
+        }
+
+        if (is_array($definition)) {
+            throw new \InvalidArgumentException('give nested shapes a named type in types:');
         }
 
         throw new \InvalidArgumentException('Invalid type definition: '.json_encode($definition));

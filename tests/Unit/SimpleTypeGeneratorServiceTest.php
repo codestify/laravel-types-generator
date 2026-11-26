@@ -60,3 +60,34 @@ describe('SimpleTypeGeneratorService Integration', function () {
         }
     });
 });
+
+describe('SimpleTypeGeneratorService groups and skipped keys', function () {
+    beforeEach(function () {
+        config([
+            'types-generator.sources' => [__DIR__.'/../Fixtures/Grouped'],
+            'types-generator.output.base_path' => 'out',
+            'types-generator.files.naming_pattern' => 'kebab-case',
+            'types-generator.generation.generate_index' => false,
+        ]);
+        $this->service = app(SimpleTypeGeneratorService::class);
+    });
+
+    it('imports a type declared in another group while emitting only the requested group', function () {
+        $results = $this->service->generateTypes(['group' => 'alpha', 'extract_common' => false, 'dry_run' => true]);
+
+        expect($results)->toHaveCount(1)
+            ->and($results[0]['name'])->toBe('Alpha')
+            ->and($results[0]['content'])->toContain("import type { BetaChild } from './beta';");
+    });
+
+    it('names the declaring class and key of a skipped definition', function () {
+        $this->service->generateTypes(['group' => 'alpha', 'extract_common' => false, 'dry_run' => true]);
+
+        expect($this->service->getSkippedKeys())->toBe([[
+            'class' => 'Codemystify\\TypesGenerator\\Tests\\Fixtures\\Grouped\\AlphaResource',
+            'name' => 'Alpha',
+            'key' => 'inline',
+            'reason' => 'give nested shapes a named type in types:',
+        ]]);
+    });
+});
