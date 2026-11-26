@@ -42,7 +42,7 @@ class TestCase extends Orchestra
 
     protected function setupTestConfig(): void
     {
-        config()->set('types-generator', [
+        config()->set('types-generator', array_replace_recursive(config('types-generator', []), [
             'output' => [
                 'path' => $this->tempDir.'/output',
                 'filename_pattern' => '{group}.ts',
@@ -72,6 +72,6 @@ class TestCase extends Orchestra
                 'strict_mode' => false,
                 'validate_structures' => true,
             ],
-        ]);
+        ]));
     }
 }

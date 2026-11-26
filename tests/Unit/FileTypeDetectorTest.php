@@ -35,11 +35,11 @@ describe('FileTypeDetector', function () {
         expect($result)->toBe('unknown');
     });
 
-    it('gets correct output paths', function () {
-        expect($this->detector->getOutputPath('resource'))->toBe('resources/js/types/resources/')
-            ->and($this->detector->getOutputPath('controller'))->toBe('resources/js/types/controllers/')
-            ->and($this->detector->getOutputPath('model'))->toBe('resources/js/types/models/')
-            ->and($this->detector->getOutputPath('unknown'))->toBe('resources/js/types/generated/');
+    it('returns the single configured base path for every file type', function () {
+        expect($this->detector->getOutputPath('resource'))->toBe('resources/js/types')
+            ->and($this->detector->getOutputPath('controller'))->toBe('resources/js/types')
+            ->and($this->detector->getOutputPath('model'))->toBe('resources/js/types')
+            ->and($this->detector->getOutputPath('unknown'))->toBe('resources/js/types');
     });
 
     it('provides type categories', function () {
