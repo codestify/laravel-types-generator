@@ -4,6 +4,7 @@
 
 import type { EventSessionItem } from './event-session-item';
 import type { TicketType } from './ticket-type';
+import type { EventOrganization as EventOrganizationBase } from './event';
 
 export interface SingleEvent {
   id: string;
@@ -75,11 +76,8 @@ export interface CoverImage {
   url: string;
   alt_text: string;
 }
-export interface EventOrganization {
-  id: string;
-  name: string;
+export interface EventOrganization extends EventOrganizationBase {
   slug: string;
-  logo: string | null;
   is_verified: boolean;
 }
 export interface EventParticipant {

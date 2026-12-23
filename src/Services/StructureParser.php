@@ -12,7 +12,14 @@ class StructureParser
     /** @var array<int, array{key: string, type: string}> */
     private array $unknownTypes = [];
 
+    private const TYPE_KEYWORDS = [
+        'readonly', 'keyof', 'typeof', 'extends', 'infer', 'in', 'is', 'as', 'unique', 'new', 'true', 'false', 'this', 'asserts',
+    ];
+
     private const BUILT_IN_TYPES = [
+        'Partial', 'Readonly', 'Required', 'Pick', 'Omit', 'Exclude', 'Extract', 'NonNullable', 'ReturnType', 'Parameters',
+        'InstanceType', 'Awaited', 'ReadonlyArray', 'ReadonlyMap', 'ReadonlySet', 'WeakMap', 'WeakSet', 'Iterable',
+        'AsyncIterable', 'Uppercase', 'Lowercase', 'Capitalize', 'Uncapitalize',
         'object', 'null', 'undefined', 'never', 'unknown', 'void', 'bigint', 'symbol', 'Function',
         'Date', 'Record', 'Map', 'Set', 'File', 'Blob', 'FormData', 'URL', 'Promise', 'Array', 'Error', 'RegExp',
     ];
@@ -81,22 +88,93 @@ class StructureParser
         return $unknown;
     }
 
+    /**
+     * Type names a type string refers to, in first-seen order.
+     *
+     * Skips string literals, object keys and parameter names, member paths such as `Intl.Foo`,
+     * and the names after `typeof` and `infer`.
+     *
+     * @return array<int, string>
+     */
+    public function referencedNames(string $type): array
+    {
+        $names = [];
+        $length = strlen($type);
+        $skipNextWord = false;
+        $position = 0;
+
+        while ($position < $length) {
+            $char = $type[$position];
+
+            if ($char === "'" || $char === '"' || $char === '`') {
+                $position = $this->endOfStringLiteral($type, $position);
+
+                continue;
+            }
+
+            if (ctype_digit($char) && preg_match('/\G\d[\w.]*/', $type, $number, 0, $position) === 1) {
+                $position += strlen($number[0]);
+
+                continue;
+            }
+
+            if (preg_match('/\G[A-Za-z_$][\w$]*/', $type, $match, 0, $position) !== 1) {
+                $position++;
+
+                continue;
+            }
+
+            $word = $match[0];
+            $before = rtrim(substr($type, 0, $position));
+            $after = substr($type, $position + strlen($word));
+            $position += strlen($word);
+
+            $isPassedOver = $skipNextWord
+                || in_array($word, self::TYPE_KEYWORDS, true)
+                || str_ends_with($before, '.')
+                || preg_match('/^\s*\./', $after) === 1
+                || preg_match('/^\s*\??\s*:/', $after) === 1;
+
+            $skipNextWord = in_array($word, ['typeof', 'infer'], true);
+
+            if (! $isPassedOver && ! in_array($word, $names, true)) {
+                $names[] = $word;
+            }
+        }
+
+        return $names;
+    }
+
+    private function endOfStringLiteral(string $type, int $start): int
+    {
+        $quote = $type[$start];
+        $length = strlen($type);
+
+        for ($position = $start + 1; $position < $length; $position++) {
+            if ($type[$position] === '\\') {
+                $position++;
+            } elseif ($type[$position] === $quote) {
+                return $position + 1;
+            }
+        }
+
+        return $length;
+    }
+
     private function isKnownType(string $type, array $typeRegistry): bool
     {
-        $type = trim($type);
+        foreach ($this->referencedNames($type) as $name) {
+            $known = isset($typeRegistry[$name])
+                || in_array($name, config('types-generator.primitive_types', $this->primitiveTypes), true)
+                || in_array($name, config('types-generator.known_types', []), true)
+                || in_array($name, self::BUILT_IN_TYPES, true);
 
-        while (str_ends_with($type, '[]')) {
-            $type = trim(substr($type, 0, -2));
+            if (! $known) {
+                return false;
+            }
         }
 
-        if (preg_match('/^[A-Za-z_$][\w$]*$/', $type) !== 1) {
-            return true;
-        }
-
-        return isset($typeRegistry[$type])
-            || in_array($type, config('types-generator.primitive_types', $this->primitiveTypes), true)
-            || in_array($type, config('types-generator.known_types', []), true)
-            || in_array($type, self::BUILT_IN_TYPES, true);
+        return true;
     }
 
     private function parseTypeDefinition(mixed $definition, array $typeRegistry): array

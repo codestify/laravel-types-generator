@@ -15,7 +15,7 @@ class SimpleTypeGeneratorService
     private array $unknownTypes = [];
 
     /** @var array<int, string> */
-    private array $collisionWarnings = [];
+    private array $conflictWarnings = [];
 
     public function __construct(
         private StructureParser $structureParser,
@@ -33,7 +33,7 @@ class SimpleTypeGeneratorService
 
         $attributes = $this->discoverAttributes();
         $registry = $this->buildTypeRegistry($attributes);
-        $this->collisionWarnings = $registry->collisionWarnings();
+        $this->conflictWarnings = $registry->conflictWarnings();
         $typeRegistry = $registry->names();
         $emitted = $group ? array_values(array_filter($attributes, fn (array $data): bool => $data['attribute']->group === $group)) : $attributes;
 
@@ -42,7 +42,7 @@ class SimpleTypeGeneratorService
             return [];
         }
 
-        $results = $this->generateTypeScriptFiles($emitted, $attributes, $typeRegistry, $dryRun);
+        $results = $this->generateTypeScriptFiles($emitted, $attributes, $registry, $dryRun);
 
         if (config('types-generator.generation.generate_index', true) && ! $dryRun && ! empty($results)) {
             $this->generateIndexFile($results);
@@ -70,14 +70,14 @@ class SimpleTypeGeneratorService
     /**
      * @return array<int, string>
      */
-    public function getCollisionWarnings(): array
+    public function getConflictWarnings(): array
     {
-        return $this->collisionWarnings;
+        return $this->conflictWarnings;
     }
 
     private function buildTypeRegistry(array $attributes): TypeRegistry
     {
-        $registry = new TypeRegistry;
+        $registry = new TypeRegistry($this->structureParser);
 
         foreach ($attributes as $attributeData) {
             $attribute = $attributeData['attribute'];
@@ -249,8 +249,9 @@ class SimpleTypeGeneratorService
         return $attributes;
     }
 
-    private function generateTypeScriptFiles(array $attributes, array $allAttributes, array $typeRegistry, bool $dryRun): array
+    private function generateTypeScriptFiles(array $attributes, array $allAttributes, TypeRegistry $registry, bool $dryRun): array
     {
+        $typeRegistry = $registry->names();
         $results = [];
         $basePath = $this->getBasePath();
         $outputPath = $basePath.'/'.$this->fileTypeDetector->getOutputPath().'/';
@@ -274,6 +275,13 @@ class SimpleTypeGeneratorService
             }
         }
 
+        foreach (array_keys($typeToFileMap) as $typeName) {
+            $owner = $registry->ownerOf($typeName);
+            if ($owner !== null) {
+                $typeToFileMap[$typeName] = $owner;
+            }
+        }
+
         foreach ($attributes as $attributeData) {
             $attribute = $attributeData['attribute'];
 
@@ -292,28 +300,48 @@ class SimpleTypeGeneratorService
                 continue; // Skip types without structure
             }
 
-            // Parse the structure
+            $currentFileName = $this->sanitizeFileName($attribute->name);
+            $references = [];
+            $aliasImports = [];
+            $reExports = [];
+            $localTypes = [$attribute->name];
+
             $parsedStructure = $this->structureParser->parse($attribute->structure, $typeRegistry);
             $this->recordSkippedKeys($attributeData['class'], $attribute->name);
-
-            // Generate TypeScript interface
+            $references = array_merge($references, $this->referencesIn($parsedStructure));
             $interface = $this->typeScriptGenerator->generateInterface($attribute->name, $parsedStructure);
 
-            // Generate any related types from the types registry
             $relatedTypes = [];
             foreach ($attribute->types as $typeName => $typeStructure) {
+                $plan = $registry->actionFor($typeName, $currentFileName);
+                if ($plan['action'] === 'import') {
+                    $reExports[] = "export type { {$typeName} } from './{$registry->ownerOf($typeName)}';";
+
+                    continue;
+                }
+
+                $localTypes[] = $typeName;
                 $parsedTypeStructure = $this->structureParser->parse($typeStructure, $typeRegistry);
                 $this->recordSkippedKeys($attributeData['class'], $typeName);
-                $relatedTypes[] = $this->typeScriptGenerator->generateInterface($typeName, $parsedTypeStructure);
+                $extensions = [];
+
+                if ($plan['action'] === 'extend') {
+                    $parsedTypeStructure = array_diff_key($parsedTypeStructure, array_flip($plan['baseKeys']));
+                    $extensions[] = $typeName.'Base';
+                    $aliasImports[] = "import type { {$typeName} as {$typeName}Base } from './{$registry->ownerOf($typeName)}';";
+                }
+
+                $references = array_merge($references, $this->referencesIn($parsedTypeStructure));
+                $relatedTypes[] = $this->typeScriptGenerator->generateInterface($typeName, $parsedTypeStructure, $extensions);
             }
 
-            // Combine all content
             $content = $this->typeScriptGenerator->generateFileContent(array_merge([$interface], $relatedTypes));
 
-            // Analyze content for cross-references and generate imports
-            $currentFileName = $this->sanitizeFileName($attribute->name);
-            $currentFileTypes = $localTypesPerFile[$currentFileName] ?? [];
-            $imports = $this->generateImportsForContent($content, $typeToFileMap, $currentFileName, $currentFileTypes);
+            $imports = array_merge(
+                $this->importsFor($references, $typeToFileMap, $currentFileName, $localTypes),
+                $aliasImports,
+                $reExports
+            );
 
             // Add imports and header comment
             $finalContent = '';
@@ -362,50 +390,45 @@ class SimpleTypeGeneratorService
         }
     }
 
-    private function generateImportsForContent(string $content, array $typeToFileMap, string $currentFileName, array $localTypes = []): array
+    /**
+     * @return array<int, string>
+     */
+    private function referencesIn(array $parsedStructure): array
     {
-        $imports = [];
-        $primitiveTypes = config('types-generator.primitive_types', ['string', 'number', 'boolean', 'any', 'unknown', 'void']);
+        $references = [];
 
-        // Extract all type references from the content
-        preg_match_all('/:\s*([A-Z][a-zA-Z0-9]*(?:\[\])?(?:\s*\|\s*null)?)/', $content, $matches);
-
-        if (empty($matches[1])) {
-            return $imports;
+        foreach ($parsedStructure as $definition) {
+            $references = array_merge($references, $this->structureParser->referencedNames($definition['type']));
         }
 
-        $referencedTypes = array_unique($matches[1]);
+        return $references;
+    }
+
+    /**
+     * Import lines grouped by source file and types listed in the order each was first referenced.
+     *
+     * @param  array<int, string>  $references
+     *
+     * @return array<int, string>
+     */
+    private function importsFor(array $references, array $typeToFileMap, string $currentFileName, array $localTypes): array
+    {
+        $primitiveTypes = array_map('strtolower', config('types-generator.primitive_types', ['string', 'number', 'boolean', 'any', 'unknown', 'void']));
         $neededImports = [];
 
-        foreach ($referencedTypes as $typeRef) {
-            // Clean up the type reference (remove array notation, null union, etc.)
-            $cleanType = preg_replace('/(\[\]|\s*\|\s*null)/', '', trim($typeRef));
-
-            // Skip primitive types
-            if (in_array(strtolower($cleanType), array_map('strtolower', $primitiveTypes))) {
+        foreach (array_unique($references) as $typeName) {
+            if (in_array(strtolower($typeName), $primitiveTypes, true) || in_array($typeName, $localTypes, true)) {
                 continue;
             }
 
-            // Skip if this type is defined locally in the same file
-            if (in_array($cleanType, $localTypes)) {
-                continue;
-            }
-
-            // Check if this type is defined in another file
-            if (isset($typeToFileMap[$cleanType]) && $typeToFileMap[$cleanType] !== $currentFileName) {
-                $sourceFile = $typeToFileMap[$cleanType];
-                if (! isset($neededImports[$sourceFile])) {
-                    $neededImports[$sourceFile] = [];
-                }
-                $neededImports[$sourceFile][] = $cleanType;
+            if (isset($typeToFileMap[$typeName]) && $typeToFileMap[$typeName] !== $currentFileName) {
+                $neededImports[$typeToFileMap[$typeName]][] = $typeName;
             }
         }
 
-        // Generate import statements
-        foreach ($neededImports as $sourceFile => $types) {
-            $uniqueTypes = array_unique($types);
-            $typesList = implode(', ', $uniqueTypes);
-            $imports[] = "import type { {$typesList} } from './{$sourceFile}';";
+        $imports = [];
+        foreach ($neededImports as $sourceFile => $typeNames) {
+            $imports[] = 'import type { '.implode(', ', $typeNames)." } from './{$sourceFile}';";
         }
 
         return $imports;

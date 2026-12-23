@@ -35,7 +35,7 @@ class GenerateTypesCommand extends Command
         try {
             $results = $this->typeGeneratorService->generateTypes($options);
 
-            foreach ($this->typeGeneratorService->getCollisionWarnings() as $warning) {
+            foreach ($this->typeGeneratorService->getConflictWarnings() as $warning) {
                 foreach (explode("\n", "⚠️  {$warning}") as $line) {
                     $this->warn($line);
                 }
