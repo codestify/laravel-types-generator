@@ -36,6 +36,11 @@ function qariybGeneratedFiles(string $outputPath): array
     return $files;
 }
 
+function qariybCollisionWarnings(): array
+{
+    return app(SimpleTypeGeneratorService::class)->getCollisionWarnings();
+}
+
 function qariybExpectedFiles(): array
 {
     $files = [];
@@ -61,5 +66,16 @@ describe('Qariyb golden output', function () {
         foreach (qariybExpectedFiles() as $name => $expected) {
             expect($generated[$name] ?? null)->toBe($expected, $name);
         }
+    });
+
+    it('reports the one known collision, naming event.ts as the original', function () {
+        qariybGeneratedFiles($this->tempDir.'/output');
+
+        expect(qariybCollisionWarnings())->toBe([
+            "Type collision detected for 'EventOrganization':\n"
+            ."   - Original definition in: event\n"
+            ."   - Conflicting definitions in: single-event\n"
+            .'   Consider renaming the type in one of the files to avoid conflicts.',
+        ]);
     });
 });

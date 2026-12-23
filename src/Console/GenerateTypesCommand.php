@@ -35,6 +35,16 @@ class GenerateTypesCommand extends Command
         try {
             $results = $this->typeGeneratorService->generateTypes($options);
 
+            foreach ($this->typeGeneratorService->getCollisionWarnings() as $warning) {
+                foreach (explode("\n", "⚠️  {$warning}") as $line) {
+                    $this->warn($line);
+                }
+            }
+
+            if ($this->displayUnknownTypes()) {
+                return Command::FAILURE;
+            }
+
             if ($options['dry_run']) {
                 $this->info('Dry run - showing what would be generated:');
                 $this->displayDryRunResults($results);
@@ -70,6 +80,17 @@ class GenerateTypesCommand extends Command
 
             return Command::FAILURE;
         }
+    }
+
+    private function displayUnknownTypes(): bool
+    {
+        $unknownTypes = $this->typeGeneratorService->getUnknownTypes();
+
+        foreach ($unknownTypes as $unknown) {
+            $this->error("❌ {$unknown['class']} — key '{$unknown['key']}' in {$unknown['name']} uses unknown type '{$unknown['type']}'");
+        }
+
+        return ! empty($unknownTypes);
     }
 
     private function displaySkippedKeys(): void

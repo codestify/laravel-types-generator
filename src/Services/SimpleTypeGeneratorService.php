@@ -11,6 +11,12 @@ class SimpleTypeGeneratorService
     /** @var array<int, array{class: string, name: string, key: string, reason: string}> */
     private array $skippedKeys = [];
 
+    /** @var array<int, array{class: string, name: string, key: string, type: string}> */
+    private array $unknownTypes = [];
+
+    /** @var array<int, string> */
+    private array $collisionWarnings = [];
+
     public function __construct(
         private StructureParser $structureParser,
         private TypeScriptGenerator $typeScriptGenerator,
@@ -23,10 +29,18 @@ class SimpleTypeGeneratorService
         $dryRun = $options['dry_run'] ?? false;
 
         $this->skippedKeys = [];
+        $this->unknownTypes = [];
 
         $attributes = $this->discoverAttributes();
-        $typeRegistry = $this->buildTypeRegistry($attributes);
+        $registry = $this->buildTypeRegistry($attributes);
+        $this->collisionWarnings = $registry->collisionWarnings();
+        $typeRegistry = $registry->names();
         $emitted = $group ? array_values(array_filter($attributes, fn (array $data): bool => $data['attribute']->group === $group)) : $attributes;
+
+        $this->unknownTypes = $this->findUnknownTypes($emitted, $typeRegistry);
+        if (! empty($this->unknownTypes)) {
+            return [];
+        }
 
         $results = $this->generateTypeScriptFiles($emitted, $attributes, $typeRegistry, $dryRun);
 
@@ -43,6 +57,58 @@ class SimpleTypeGeneratorService
     public function getSkippedKeys(): array
     {
         return $this->skippedKeys;
+    }
+
+    /**
+     * @return array<int, array{class: string, name: string, key: string, type: string}>
+     */
+    public function getUnknownTypes(): array
+    {
+        return $this->unknownTypes;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public function getCollisionWarnings(): array
+    {
+        return $this->collisionWarnings;
+    }
+
+    private function buildTypeRegistry(array $attributes): TypeRegistry
+    {
+        $registry = new TypeRegistry;
+
+        foreach ($attributes as $attributeData) {
+            $attribute = $attributeData['attribute'];
+            $registry->register($attributeData['class'], $attribute, $this->sanitizeFileName($attribute->name));
+        }
+
+        return $registry;
+    }
+
+    /**
+     * @return array<int, array{class: string, name: string, key: string, type: string}>
+     */
+    private function findUnknownTypes(array $attributes, array $typeRegistry): array
+    {
+        $unknown = [];
+
+        foreach ($attributes as $attributeData) {
+            $attribute = $attributeData['attribute'];
+            $structures = [$attribute->name => $attribute->structure] + $attribute->types;
+
+            foreach ($structures as $name => $structure) {
+                $this->structureParser->parse($structure, $typeRegistry);
+                $this->structureParser->pullSkippedKeys();
+
+                foreach ($this->structureParser->pullUnknownTypes() as $found) {
+                    $unknown[] = ['class' => $attributeData['class'], 'name' => $name] + $found;
+                }
+            }
+        }
+
+        return $unknown;
     }
 
     private function discoverAttributes(): array
@@ -79,7 +145,7 @@ class SimpleTypeGeneratorService
 
         // Try Laravel's app_path first if available
         if (function_exists('app_path')) {
-            return app_path(str_replace('app/', '', $relativePath));
+            return app_path(preg_replace('#^app/#', '', $relativePath));
         }
 
         // Fallback to base path resolution
@@ -109,7 +175,7 @@ class SimpleTypeGeneratorService
         // Read the file content and extract the class namespace and name
         $content = file_get_contents($filePath);
         preg_match('/namespace\s+([^;]+);/', $content, $namespaceMatch);
-        preg_match('/class\s+(\w+)/', $content, $classMatch);
+        preg_match('/^\s*(?:final\s+|abstract\s+|readonly\s+)*class\s+(\w+)/m', $content, $classMatch);
 
         if (empty($namespaceMatch) || empty($classMatch)) {
             return $attributes;
@@ -181,57 +247,6 @@ class SimpleTypeGeneratorService
         }
 
         return $attributes;
-    }
-
-    private function buildTypeRegistry(array $attributes): array
-    {
-        $registry = [];
-        $collisions = [];
-
-        foreach ($attributes as $attributeData) {
-            $attribute = $attributeData['attribute'];
-            $sourceFile = $this->sanitizeFileName($attribute->name);
-
-            // Track where each type is defined
-            foreach ($attribute->types as $typeName => $typeStructure) {
-                if (isset($registry[$typeName])) {
-                    // Collision detected
-                    if (! isset($collisions[$typeName])) {
-                        $collisions[$typeName] = [
-                            'original' => $registry[$typeName]['source'],
-                            'conflicts' => [],
-                        ];
-                    }
-                    $collisions[$typeName]['conflicts'][] = $sourceFile;
-
-                    // Skip adding this type to registry to avoid overwriting
-                    continue;
-                }
-
-                $registry[$typeName] = [
-                    'structure' => $typeStructure,
-                    'source' => $sourceFile,
-                ];
-            }
-        }
-
-        // Report collisions if any
-        if (! empty($collisions)) {
-            foreach ($collisions as $typeName => $info) {
-                echo "⚠️  Type collision detected for '{$typeName}':\n";
-                echo "   - Original definition in: {$info['original']}\n";
-                echo '   - Conflicting definitions in: '.implode(', ', $info['conflicts'])."\n";
-                echo "   Consider renaming the type in one of the files to avoid conflicts.\n\n";
-            }
-        }
-
-        // Return just the structures for backward compatibility
-        $simpleRegistry = [];
-        foreach ($registry as $typeName => $data) {
-            $simpleRegistry[$typeName] = $data['structure'];
-        }
-
-        return $simpleRegistry;
     }
 
     private function generateTypeScriptFiles(array $attributes, array $allAttributes, array $typeRegistry, bool $dryRun): array

@@ -9,6 +9,14 @@ class StructureParser
     /** @var array<int, array{key: string, reason: string}> */
     private array $skippedKeys = [];
 
+    /** @var array<int, array{key: string, type: string}> */
+    private array $unknownTypes = [];
+
+    private const BUILT_IN_TYPES = [
+        'object', 'null', 'undefined', 'never', 'unknown', 'void', 'bigint', 'symbol', 'Function',
+        'Date', 'Record', 'Map', 'Set', 'File', 'Blob', 'FormData', 'URL', 'Promise', 'Array', 'Error', 'RegExp',
+    ];
+
     public function __construct()
     {
         $this->primitiveTypes = config('types-generator.primitive_types', [
@@ -33,6 +41,10 @@ class StructureParser
 
             try {
                 $parsed[$key] = $this->parseTypeDefinition($definition, $typeRegistry);
+
+                if (! $this->isKnownType($parsed[$key]['type'], $typeRegistry)) {
+                    $this->unknownTypes[] = ['key' => $key, 'type' => $parsed[$key]['type']];
+                }
             } catch (\InvalidArgumentException $e) {
                 $this->skippedKeys[] = ['key' => $key, 'reason' => $e->getMessage()];
 
@@ -54,6 +66,37 @@ class StructureParser
         $this->skippedKeys = [];
 
         return $skipped;
+    }
+
+    /**
+     * Returns the unknown type references found since the last call and clears the list.
+     *
+     * @return array<int, array{key: string, type: string}>
+     */
+    public function pullUnknownTypes(): array
+    {
+        $unknown = $this->unknownTypes;
+        $this->unknownTypes = [];
+
+        return $unknown;
+    }
+
+    private function isKnownType(string $type, array $typeRegistry): bool
+    {
+        $type = trim($type);
+
+        while (str_ends_with($type, '[]')) {
+            $type = trim(substr($type, 0, -2));
+        }
+
+        if (preg_match('/^[A-Za-z_$][\w$]*$/', $type) !== 1) {
+            return true;
+        }
+
+        return isset($typeRegistry[$type])
+            || in_array($type, config('types-generator.primitive_types', $this->primitiveTypes), true)
+            || in_array($type, config('types-generator.known_types', []), true)
+            || in_array($type, self::BUILT_IN_TYPES, true);
     }
 
     private function parseTypeDefinition(mixed $definition, array $typeRegistry): array
