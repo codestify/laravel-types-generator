@@ -48,8 +48,10 @@ class GenerateTypesCommand extends Command
             if ($options['dry_run']) {
                 $this->info('Dry run - showing what would be generated:');
                 $this->displayDryRunResults($results);
+                $this->removeStaleFiles($results, true);
             } else {
                 $this->displayResults($results);
+                $this->removeStaleFiles($results, false);
                 $this->formatWrittenFiles($results);
 
                 $this->info("\n📁 Simple type generation completed:");
@@ -79,6 +81,26 @@ class GenerateTypesCommand extends Command
             }
 
             return Command::FAILURE;
+        }
+    }
+
+    /**
+     * @param  array<int, array{path: string}>  $results
+     */
+    private function removeStaleFiles(array $results, bool $dryRun): void
+    {
+        if ($this->option('group')) {
+            return;
+        }
+
+        foreach ($this->typeGeneratorService->staleFiles($results) as $path) {
+            if (! $dryRun && ! @unlink($path)) {
+                $this->warn('Could not delete stale file: '.basename($path));
+
+                continue;
+            }
+
+            $this->info(($dryRun ? 'Would delete stale file: ' : 'Deleted stale file: ').basename($path));
         }
     }
 
