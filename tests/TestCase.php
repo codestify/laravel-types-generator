@@ -47,7 +47,6 @@ class TestCase extends Orchestra
                 'path' => $this->tempDir.'/output',
                 'filename_pattern' => '{group}.ts',
                 'index_file' => true,
-                'backup_old_files' => false,
             ],
             'sources' => [
                 'resources_path' => $this->tempDir.'/resources',
