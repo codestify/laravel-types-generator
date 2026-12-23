@@ -6,6 +6,8 @@ use Codemystify\TypesGenerator\Testing\TypeMatcher;
 use Codemystify\TypesGenerator\Tests\Fixtures\Grammar\GrammarEventResource;
 use Codemystify\TypesGenerator\Tests\Fixtures\Local\LocalBResource;
 use Codemystify\TypesGenerator\Tests\Fixtures\Pag\PagListResource;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use PHPUnit\Framework\ExpectationFailedException;
 
 function grammarContent(string $directory): string
@@ -255,5 +257,58 @@ describe('matcher enum literals', function () {
     it('compares a string value with an apostrophe against the unescaped case', function () {
         expect(($this->problems)(['q' => "it's", 'n' => 2]))->toBe([])
             ->and(($this->problems)(['q' => 'its', 'n' => 2]))->not->toBe([]);
+    });
+});
+
+describe('forgotten type key', function () {
+    it('skips a nested array that only holds isArray, optional or nullable', function () {
+        $parser = new StructureParser;
+
+        $parsed = $parser->parse(['id' => 'string', 'broken' => ['nullable' => true, 'optional' => true]], []);
+
+        expect($parsed)->toHaveKey('id')->not->toHaveKey('broken')
+            ->and($parser->pullSkippedKeys())->toBe([['key' => 'broken', 'reason' => "a definition needs a 'type' key"]]);
+    });
+
+    it('still reads a shape that has one more key', function () {
+        $parsed = (new StructureParser)->parse(['box' => ['nullable' => 'string', 'size' => 'number']], []);
+
+        expect($parsed['box']['type'])->toBe('{ nullable: string; size: number; }');
+    });
+});
+
+describe('output path', function () {
+    it('reads the output path from config on every run', function () {
+        config(['types-generator.sources' => [__DIR__.'/../Fixtures/Local'], 'types-generator.generation.generate_index' => false]);
+        $first = 'types-generator-test-'.uniqid();
+        $second = 'types-generator-test-'.uniqid();
+        $service = app(SimpleTypeGeneratorService::class);
+
+        config(['types-generator.output.base_path' => $first]);
+        $service->generateTypes();
+        config(['types-generator.output.base_path' => $second]);
+        $service->generateTypes();
+
+        $inFirst = glob(base_path($first).'/*.ts');
+        $inSecond = glob(base_path($second).'/*.ts');
+        File::deleteDirectory(base_path($first));
+        File::deleteDirectory(base_path($second));
+
+        expect($inFirst)->not->toBeEmpty()->and($inSecond)->toHaveCount(count($inFirst));
+    });
+});
+
+describe('commands', function () {
+    it('registers generate and stats only', function () {
+        $names = array_keys(Artisan::all());
+
+        expect(array_values(array_filter($names, fn (string $n): bool => str_starts_with($n, 'types:'))))->toEqualCanonicalizing(['types:generate', 'types:stats']);
+    });
+
+    it('counts the declared types', function () {
+        config(['types-generator.sources' => [__DIR__.'/../Fixtures/Local']]);
+
+        expect(Artisan::call('types:stats'))->toBe(0)
+            ->and(Artisan::output())->toContain('Total types:')->toContain('properties');
     });
 });

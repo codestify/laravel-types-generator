@@ -1,22 +1,24 @@
 <?php
 
+use Codemystify\TypesGenerator\Attributes\GenerateTypes;
+use Codemystify\TypesGenerator\Services\SimpleTypeGeneratorService;
+use Codemystify\TypesGenerator\Services\StructureParser;
+use Codemystify\TypesGenerator\Services\TypeScriptGenerator;
+
 describe('Basic Package Test', function () {
     it('package services can be instantiated', function () {
-        expect(app(\Codemystify\TypesGenerator\Services\FileTypeDetector::class))
-            ->toBeInstanceOf(\Codemystify\TypesGenerator\Services\FileTypeDetector::class);
+        expect(app(StructureParser::class))
+            ->toBeInstanceOf(StructureParser::class);
 
-        expect(app(\Codemystify\TypesGenerator\Services\StructureParser::class))
-            ->toBeInstanceOf(\Codemystify\TypesGenerator\Services\StructureParser::class);
+        expect(app(TypeScriptGenerator::class))
+            ->toBeInstanceOf(TypeScriptGenerator::class);
 
-        expect(app(\Codemystify\TypesGenerator\Services\TypeScriptGenerator::class))
-            ->toBeInstanceOf(\Codemystify\TypesGenerator\Services\TypeScriptGenerator::class);
-
-        expect(app(\Codemystify\TypesGenerator\Services\SimpleTypeGeneratorService::class))
-            ->toBeInstanceOf(\Codemystify\TypesGenerator\Services\SimpleTypeGeneratorService::class);
+        expect(app(SimpleTypeGeneratorService::class))
+            ->toBeInstanceOf(SimpleTypeGeneratorService::class);
     });
 
     it('attribute works correctly', function () {
-        $attribute = new \Codemystify\TypesGenerator\Attributes\GenerateTypes(
+        $attribute = new GenerateTypes(
             name: 'TestType',
             structure: ['id' => 'string'],
         );

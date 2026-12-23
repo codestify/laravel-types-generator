@@ -50,15 +50,4 @@ describe('SimpleTypeGeneratorService Config Integration', function () {
         // Should complete without error even with non-existent path
         expect($result)->toBeArray();
     });
-
-    it('respects aggregation config', function () {
-        config(['types-generator.aggregation.extract_common_types' => false]);
-
-        $result = $this->service->generateTypes([
-            'dry_run' => true,
-            'extract_common' => null, // Will use config default
-        ]);
-
-        expect($result)->toBeArray();
-    });
 });

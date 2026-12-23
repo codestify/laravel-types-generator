@@ -11,7 +11,6 @@ function qariybGeneratedFiles(string $outputPath): array
 {
     config([
         'types-generator.sources' => [qariybFixtureDirectory()],
-        'types-generator.aggregation.extract_common_types' => false,
         'types-generator.generation.generate_index' => false,
         'types-generator.generation.include_comments' => true,
         'types-generator.generation.include_readonly' => false,
@@ -24,7 +23,7 @@ function qariybGeneratedFiles(string $outputPath): array
     ]);
 
     ob_start();
-    $results = app(SimpleTypeGeneratorService::class)->generateTypes(['extract_common' => false, 'dry_run' => true]);
+    $results = app(SimpleTypeGeneratorService::class)->generateTypes(['dry_run' => true]);
     ob_end_clean();
 
     $files = [];

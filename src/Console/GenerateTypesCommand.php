@@ -10,11 +10,9 @@ class GenerateTypesCommand extends Command
 {
     protected $signature = 'types:generate 
                            {--group= : Generate specific group only}
-                           {--no-common : Disable intelligent common types extraction}
-                           {--dry-run : Show what would be generated}
-                           {--stats : Show detailed analysis statistics}';
+                           {--dry-run : Show what would be generated}';
 
-    protected $description = 'Generate TypeScript types with intelligent analysis and common type extraction';
+    protected $description = 'Generate TypeScript types from #[GenerateTypes] attributes';
 
     public function __construct(
         private SimpleTypeGeneratorService $typeGeneratorService
@@ -26,11 +24,10 @@ class GenerateTypesCommand extends Command
     {
         $options = [
             'group' => $this->option('group'),
-            'extract_common' => $this->option('no-common') ? false : config('types-generator.aggregation.extract_common_types', true),
             'dry_run' => $this->option('dry-run'),
         ];
 
-        $this->info('🚀 Starting intelligent type generation...');
+        $this->info('🚀 Starting type generation...');
 
         try {
             $results = $this->typeGeneratorService->generateTypes($options);
@@ -59,10 +56,6 @@ class GenerateTypesCommand extends Command
 
                 if (config('types-generator.generation.generate_index', true)) {
                     $this->info('  ✓ Index file generated with exports');
-                }
-
-                if ($this->option('stats')) {
-                    $this->displayAnalysisStats();
                 }
             }
 
@@ -168,20 +161,6 @@ class GenerateTypesCommand extends Command
                 $this->line("    ✓ {$result['name']}");
             }
         }
-    }
-
-    private function displayAnalysisStats(): void
-    {
-        $this->info("\n📊 Analysis Statistics:");
-
-        $threshold = config('types-generator.aggregation.similarity_threshold', 0.75);
-        $minOccurrence = config('types-generator.aggregation.minimum_occurrence', 2);
-
-        $this->line("  • Similarity threshold: {$threshold}");
-        $this->line("  • Minimum occurrence: {$minOccurrence}");
-        $fileExtension = config('types-generator.files.extension', 'ts');
-        $this->line('  • Common types file: '.config('types-generator.aggregation.commons_file_name', 'common').'.'.$fileExtension);
-        $this->line('  • Index file: '.config('types-generator.aggregation.index_file_name', 'index').'.'.$fileExtension);
     }
 
     private function displayDryRunResults(array $results): void

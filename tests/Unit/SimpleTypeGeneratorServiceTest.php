@@ -16,7 +16,6 @@ describe('SimpleTypeGeneratorService Integration', function () {
     it('validates options parameter types', function () {
         $result = $this->service->generateTypes([
             'group' => 'test',
-            'extract_common' => false,
             'dry_run' => true,
         ]);
 
@@ -73,7 +72,7 @@ describe('SimpleTypeGeneratorService groups and skipped keys', function () {
     });
 
     it('imports a type declared in another group while emitting only the requested group', function () {
-        $results = $this->service->generateTypes(['group' => 'alpha', 'extract_common' => false, 'dry_run' => true]);
+        $results = $this->service->generateTypes(['group' => 'alpha', 'dry_run' => true]);
 
         expect($results)->toHaveCount(1)
             ->and($results[0]['name'])->toBe('Alpha')
@@ -81,7 +80,7 @@ describe('SimpleTypeGeneratorService groups and skipped keys', function () {
     });
 
     it('names the declaring class and key of a skipped definition', function () {
-        $this->service->generateTypes(['group' => 'alpha', 'extract_common' => false, 'dry_run' => true]);
+        $this->service->generateTypes(['group' => 'alpha', 'dry_run' => true]);
 
         expect($this->service->getSkippedKeys())->toBe([[
             'class' => 'Codemystify\\TypesGenerator\\Tests\\Fixtures\\Grouped\\AlphaResource',

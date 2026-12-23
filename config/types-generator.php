@@ -105,40 +105,6 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Intelligent Type Aggregation
-    |--------------------------------------------------------------------------
-    |
-    | Configure how the package intelligently analyzes and extracts common
-    | patterns from your types. The aggregator will find similar structures
-    | and extract them into a commons file automatically.
-    |
-    */
-
-    'aggregation' => [
-        // Similarity threshold (0.0 to 1.0) for detecting similar types
-        'similarity_threshold' => 0.75,
-
-        // Minimum number of types needed to create a common type
-        'minimum_occurrence' => 2,
-
-        // Enable intelligent common type extraction
-        'extract_common_types' => false,
-
-        // Common types file name (without extension)
-        'commons_file_name' => 'common',
-
-        // Index file name (without extension)
-        'index_file_name' => 'index',
-
-        // Property pattern similarity threshold for grouping
-        'property_similarity_threshold' => 0.6,
-
-        // Minimum property count for common type creation
-        'minimum_common_properties' => 2,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
     | TypeScript Primitive Types
     |--------------------------------------------------------------------------
     |
@@ -188,9 +154,6 @@ return [
         // Generate index file that exports all types
         'generate_index' => true,
 
-        // Handle name collisions automatically
-        'handle_collisions' => true,
-
         // Include comments in generated types for documentation
         'include_comments' => true,
 
@@ -217,34 +180,11 @@ return [
         // Naming pattern for generated files: 'kebab-case', 'camelCase', 'PascalCase', 'snake_case'
         'naming_pattern' => 'kebab-case',
 
-        // Backup old files before overwriting
-        'backup_old_files' => false,
-
         // Add header comment to generated files
         'add_header_comment' => true,
 
         // Shell command run on the written files (paths are appended), e.g. 'npx prettier --write'. null skips it.
         'formatter' => null,
-    ],
-
-    /*
-    |--------------------------------------------------------------------------
-    | Performance & Caching
-    |--------------------------------------------------------------------------
-    |
-    | Configure caching and performance optimizations.
-    |
-    */
-
-    'performance' => [
-        // Enable caching of parsed structures for faster regeneration
-        'cache_enabled' => false,
-
-        // Cache TTL in seconds (only used when cache_enabled is true)
-        'cache_ttl' => 3600,
-
-        // Maximum number of files to process in parallel
-        'max_parallel_files' => 10,
     ],
 
 ];

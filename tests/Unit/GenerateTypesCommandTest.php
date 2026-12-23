@@ -20,11 +20,10 @@ describe('GenerateTypesCommand', function () {
         expect($command->getName())->toBe('types:generate');
     });
 
-    it('exits 0 and writes files when common type extraction is on', function () {
+    it('exits 0 and writes files', function () {
         $relativeOutput = 'types-generator-test-'.uniqid();
         config([
             'types-generator.sources' => [__DIR__.'/../Fixtures/Grouped'],
-            'types-generator.aggregation.extract_common_types' => true,
             'types-generator.output.base_path' => $relativeOutput,
         ]);
 

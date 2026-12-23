@@ -379,6 +379,10 @@ class StructureParser
             throw new \InvalidArgumentException('an inline shape needs at least one key');
         }
 
+        if (array_diff(array_keys($shape), ['isArray', 'optional', 'nullable']) === []) {
+            throw new \InvalidArgumentException("a definition needs a 'type' key");
+        }
+
         $children = $this->parseStructure($shape, $typeRegistry, $path.'.');
 
         $properties = array_map(
