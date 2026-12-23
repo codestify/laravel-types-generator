@@ -29,6 +29,11 @@ class TypeMatcher
     /** @var array<string, array<string, array>> */
     private static array $registries = [];
 
+    public static function flush(): void
+    {
+        self::$registries = [];
+    }
+
     /**
      * Problems found when comparing `$actual` with a class's `#[GenerateTypes]` structure or a named type.
      *
@@ -94,15 +99,25 @@ class TypeMatcher
      */
     private function compareStructure(mixed $actual, array $structure, array $names, string $path): array
     {
+        $definitions = $this->parser->parse($structure, $names);
+        $this->parser->pullSkippedKeys();
+        $this->parser->pullUnknownTypes();
+
+        return $this->compareDefinitions($actual, $definitions, $names, $path);
+    }
+
+    /**
+     * @param  array<string, array>  $definitions
+     *
+     * @return array<int, string>
+     */
+    private function compareDefinitions(mixed $actual, array $definitions, array $names, string $path): array
+    {
         $where = $path === '' ? '' : "{$path}: ";
 
         if (! is_array($actual) || ($actual !== [] && array_is_list($actual))) {
             return [$where.'expected an object, got '.get_debug_type($actual)];
         }
-
-        $definitions = $this->parser->parse($structure, $names);
-        $this->parser->pullSkippedKeys();
-        $this->parser->pullUnknownTypes();
 
         $problems = [];
 
@@ -136,6 +151,10 @@ class TypeMatcher
             return [];
         }
 
+        if (isset($definition['shape'])) {
+            return $this->compareShape($value, $definition, $names, $path);
+        }
+
         if (! $definition['isArray']) {
             return $this->compareType($value, $definition['type'], $names, $path);
         }
@@ -145,6 +164,28 @@ class TypeMatcher
         }
 
         return $this->compareItems($value, $definition['type'], $names, $path);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function compareShape(mixed $value, array $definition, array $names, string $path): array
+    {
+        if (! $definition['isArray']) {
+            return $this->compareDefinitions($value, $definition['shape'], $names, $path);
+        }
+
+        if (! is_array($value) || ! array_is_list($value)) {
+            return ["{$path}: expected object[], got ".get_debug_type($value)];
+        }
+
+        $problems = [];
+
+        foreach ($value as $index => $item) {
+            array_push($problems, ...$this->compareDefinitions($item, $definition['shape'], $names, "{$path}[{$index}]"));
+        }
+
+        return $problems;
     }
 
     /**
@@ -239,11 +280,38 @@ class TypeMatcher
             return ["{$path}: unknown type '{$outer}'"];
         }
 
+        if ($outer === config('types-generator.paginated.name', 'PaginatedResource')) {
+            return $this->comparePaginated($value, $inner, $names, $path);
+        }
+
         return match ($outer) {
             'Array', 'ReadonlyArray' => $this->compareList($value, $inner, $names, $path),
             'Record' => is_array($value) ? [] : ["{$path}: expected {$outer}, got ".get_debug_type($value)],
             default => [],
         };
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function comparePaginated(mixed $value, string $inner, array $names, string $path): array
+    {
+        $structure = [
+            'data' => "{$inner}[]",
+            'links' => ['first' => 'string|null', 'last' => 'string|null', 'prev' => 'string|null', 'next' => 'string|null'],
+            'meta' => [
+                'current_page' => 'number',
+                'from' => 'number|null',
+                'last_page' => 'number',
+                'links' => ['type' => ['url' => 'string|null', 'label' => 'string', 'active' => 'boolean'], 'isArray' => true],
+                'path' => 'string',
+                'per_page' => 'number',
+                'to' => 'number|null',
+                'total' => 'number',
+            ],
+        ];
+
+        return $this->compareStructure($value, $structure, $names, $path);
     }
 
     private function unwrapParentheses(string $type): string
@@ -290,8 +358,8 @@ class TypeMatcher
             $type === 'null' => $value === null,
             $type === 'true' => $value === true,
             $type === 'false' => $value === false,
-            preg_match('/^([\'"])(.*)\1$/', $type, $literal) === 1 => $value === $literal[2],
-            is_numeric($type) => is_numeric($value) && $value == $type,
+            preg_match('/^([\'"])(.*)\1$/', $type, $literal) === 1 => $value === preg_replace('/\\\\([\'\\\\])/', '$1', $literal[2]),
+            is_numeric($type) => (is_int($value) || is_float($value)) && $value == $type,
             default => false,
         };
     }

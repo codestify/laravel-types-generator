@@ -169,6 +169,8 @@ return [
 
     'known_types' => [],
 
+    'paginated' => ['name' => 'PaginatedResource', 'import' => null],
+
     /*
     |--------------------------------------------------------------------------
     | Code Generation Options

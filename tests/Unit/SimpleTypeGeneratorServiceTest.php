@@ -87,7 +87,7 @@ describe('SimpleTypeGeneratorService groups and skipped keys', function () {
             'class' => 'Codemystify\\TypesGenerator\\Tests\\Fixtures\\Grouped\\AlphaResource',
             'name' => 'Alpha',
             'key' => 'inline',
-            'reason' => 'give nested shapes a named type in types:',
+            'reason' => 'an inline shape needs at least one key',
         ]]);
     });
 });

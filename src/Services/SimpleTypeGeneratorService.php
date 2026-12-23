@@ -377,6 +377,7 @@ class SimpleTypeGeneratorService
 
             $imports = array_merge(
                 $this->importsFor($references, $typeToFileMap, $currentFileName, $localTypes),
+                $this->paginatedImport($references),
                 $aliasImports,
                 $reExports
             );
@@ -470,6 +471,19 @@ class SimpleTypeGeneratorService
         }
 
         return $imports;
+    }
+
+    /**
+     * @param  array<int, string>  $references
+     *
+     * @return array<int, string>
+     */
+    private function paginatedImport(array $references): array
+    {
+        $name = config('types-generator.paginated.name', 'PaginatedResource');
+        $module = config('types-generator.paginated.import');
+
+        return $module !== null && in_array($name, $references, true) ? ["import type { {$name} } from '{$module}';"] : [];
     }
 
     private function sanitizeFileName(string $name): string

@@ -9,7 +9,7 @@ use Codemystify\TypesGenerator\Attributes\GenerateTypes;
     structure: [
         'id' => 'string',
         'child' => 'BetaChild',
-        'inline' => ['x' => 'string'],
+        'inline' => [],
     ],
     group: 'alpha'
 )]
