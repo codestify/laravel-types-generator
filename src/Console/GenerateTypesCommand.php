@@ -42,19 +42,15 @@ class GenerateTypesCommand extends Command
                 $this->displayResults($results);
                 $this->formatWrittenFiles($results);
 
-                if ($options['extract_common']) {
-                    $this->info("\n🧠 Intelligent analysis completed:");
-                    $this->info('  ✓ Common types extracted and optimized');
-                    $this->info('  ✓ Structural similarities analyzed');
-                    $this->info('  ✓ Index file generated with smart exports');
+                $this->info("\n📁 Simple type generation completed:");
+                $this->info('  ✓ Individual types generated');
 
-                    if ($this->option('stats')) {
-                        $this->displayAnalysisStats();
-                    }
-                } else {
-                    $this->info("\n📁 Simple type generation completed:");
-                    $this->info('  ✓ Individual types generated');
+                if (config('types-generator.generation.generate_index', true)) {
                     $this->info('  ✓ Index file generated with exports');
+                }
+
+                if ($this->option('stats')) {
+                    $this->displayAnalysisStats();
                 }
             }
 
@@ -65,7 +61,7 @@ class GenerateTypesCommand extends Command
             $this->info("📁 All types available in: {$outputPath}/");
 
             return Command::SUCCESS;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->error('❌ Type generation failed: '.$e->getMessage());
 
             if ($this->output->isVerbose()) {

@@ -122,7 +122,7 @@ return [
         'minimum_occurrence' => 2,
 
         // Enable intelligent common type extraction
-        'extract_common_types' => true,
+        'extract_common_types' => false,
 
         // Common types file name (without extension)
         'commons_file_name' => 'common',

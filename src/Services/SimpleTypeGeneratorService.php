@@ -20,7 +20,6 @@ class SimpleTypeGeneratorService
     public function generateTypes(array $options = []): array
     {
         $group = $options['group'] ?? null;
-        $extractCommon = $options['extract_common'] ?? config('types-generator.aggregation.extract_common_types', true);
         $dryRun = $options['dry_run'] ?? false;
 
         $this->skippedKeys = [];
@@ -33,10 +32,6 @@ class SimpleTypeGeneratorService
 
         if (config('types-generator.generation.generate_index', true) && ! $dryRun && ! empty($results)) {
             $this->generateIndexFile($results);
-        }
-
-        if ($extractCommon && ! $dryRun && ! empty($results)) {
-            $this->extractCommonTypes($results, $extractCommon);
         }
 
         return $results;
@@ -470,11 +465,5 @@ class SimpleTypeGeneratorService
         }
 
         File::put($indexPath, $content);
-    }
-
-    private function extractCommonTypes(array $results, bool|array $extractCommon): void
-    {
-        $aggregator = new IntelligentTypeAggregator;
-        $aggregator->aggregateTypes($results, is_array($extractCommon) ? $extractCommon : []);
     }
 }
