@@ -145,6 +145,38 @@ class StructureParser
         return $names;
     }
 
+    /**
+     * Splits a type on its top-level `|`, ignoring bars inside quotes, brackets and generics.
+     *
+     * @return array<int, string>
+     */
+    public function splitUnion(string $type): array
+    {
+        $parts = [];
+        $depth = 0;
+        $start = 0;
+        $length = strlen($type);
+
+        for ($position = 0; $position < $length; $position++) {
+            $char = $type[$position];
+
+            if ($char === "'" || $char === '"' || $char === '`') {
+                $position = $this->endOfStringLiteral($type, $position) - 1;
+            } elseif (str_contains('<([{', $char)) {
+                $depth++;
+            } elseif (str_contains(')]}', $char) || ($char === '>' && ($type[$position - 1] ?? '') !== '=')) {
+                $depth--;
+            } elseif ($char === '|' && $depth === 0) {
+                $parts[] = trim(substr($type, $start, $position - $start));
+                $start = $position + 1;
+            }
+        }
+
+        $parts[] = trim(substr($type, $start));
+
+        return array_values(array_filter($parts, fn (string $part): bool => $part !== ''));
+    }
+
     private function endOfStringLiteral(string $type, int $start): int
     {
         $quote = $type[$start];
@@ -161,7 +193,7 @@ class StructureParser
         return $length;
     }
 
-    private function isKnownType(string $type, array $typeRegistry): bool
+    public function isKnownType(string $type, array $typeRegistry): bool
     {
         foreach ($this->referencedNames($type) as $name) {
             $known = isset($typeRegistry[$name])

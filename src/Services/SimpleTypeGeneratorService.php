@@ -108,6 +108,11 @@ class SimpleTypeGeneratorService
         return $stale;
     }
 
+    public function typeRegistry(): TypeRegistry
+    {
+        return $this->buildTypeRegistry($this->discoverAttributes());
+    }
+
     private function buildTypeRegistry(array $attributes): TypeRegistry
     {
         $registry = new TypeRegistry($this->structureParser);
