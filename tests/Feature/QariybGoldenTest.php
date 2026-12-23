@@ -48,12 +48,11 @@ function qariybExpectedFiles(): array
 }
 
 describe('Qariyb golden output', function () {
-    it('emits exactly the 35 files Qariyb emits, and nothing for the foreign attributes', function () {
+    it('emits exactly the 36 files Qariyb emits', function () {
         $generated = qariybGeneratedFiles($this->tempDir.'/output');
 
         expect(array_keys($generated))->toBe(array_keys(qariybExpectedFiles()))
-            ->and($generated)->toHaveCount(35)
-            ->and($generated)->not->toHaveKeys(['event-category.ts', 'organization-type.ts']);
+            ->and($generated)->toHaveCount(36);
     });
 
     it('emits byte-identical content for every file', function () {

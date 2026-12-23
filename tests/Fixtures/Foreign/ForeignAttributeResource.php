@@ -1,6 +1,6 @@
 <?php
 
-namespace Codemystify\TypesGenerator\Tests\Fixtures\Qariyb;
+namespace Codemystify\TypesGenerator\Tests\Fixtures\Foreign;
 
 use Thinktomorrow\TypescriptTransformer\Attributes\GenerateTypes;
 
@@ -14,4 +14,4 @@ use Thinktomorrow\TypescriptTransformer\Attributes\GenerateTypes;
         'is_active' => 'boolean',
     ]
 )]
-class OrganizationTypeResource {}
+class ForeignAttributeResource {}

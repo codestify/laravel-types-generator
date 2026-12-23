@@ -2,7 +2,7 @@
 
 namespace Codemystify\TypesGenerator\Tests\Fixtures\Qariyb;
 
-use Jdw5\Types\Attributes\GenerateTypes;
+use Codemystify\TypesGenerator\Attributes\GenerateTypes;
 
 #[GenerateTypes(
     name: 'EventCategory',
@@ -10,7 +10,7 @@ use Jdw5\Types\Attributes\GenerateTypes;
         'id' => 'string',
         'name' => 'string',
         'slug' => 'string',
-        'description' => '?string',
+        'description' => ['type' => 'string', 'nullable' => true],
         'is_featured' => 'boolean',
     ]
 )]
